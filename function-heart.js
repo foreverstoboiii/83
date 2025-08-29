@@ -1,119 +1,116 @@
-e = [];// trails
-h = [];// heart path
-O = c.width = innerWidth;
-Q = c.height = innerHeight;
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
 
-v = 32; // num trails, num particles per trail & num nodes in heart path
-M = Math;
-R = M.random;
-C = M.cos;
-Y = 6.3;// close to 44/7 or Math.PI * 2 - 6.3 seems is close enough. 
-for( i = 0; i <Y; i+= .2 ) { // calculate heart nodes, from http://mathworld.wolfram.com/HeartCurve.html
-	h.push([
-		O/2 + 180*M.pow(M.sin(i), 3),
-		Q/2 + 10 * (-(15*C(i) - 5*C(2*i) - 2*C(3*i) - C(4*i)))
-	])
-}
+  let width = canvas.width = window.innerWidth;
+  let height = canvas.height = window.innerHeight;
 
-i = 0;
-while (i < v ) {
+  const NUM_PARTICLES = 32;  // количество трейлов и точек
+  const heartPath = [];
+  const trails = [];
 
-	x = R() * O;
-	y = R() * Q;
-	//r = R() * 50 + 200;
-	//b = R() * r;
-	//g = R() * b;
+  const TWO_PI = Math.PI * 2;
 
-	H = i/v * 80 + 280;
-	S = R() * 40 + 60;
-	B = R() * 60 + 20;
+  // пересчёт при ресайзе
+  window.addEventListener('resize', () => {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+    heartPath.length = 0;
+    createHeartPath();
+  });
 
-	f = []; // create new trail
+  // создаём точки сердца
+  function createHeartPath() {
+    for (let t = 0; t < TWO_PI; t += 0.2) {
+      const x = width / 2 + 180 * Math.pow(Math.sin(t), 3);
+      const y = height / 2 - (15 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 10;
+      heartPath.push([x, y]);
+    }
+  }
 
-	k = 0;
-	while ( k < v ) { 
-		f[k++] = { // create new particle
-			x : x, // position 
-			y : y,
-			X : 0, // velocity
-			Y : 0,
-			R : (1 - k/v)  + 1, // radius
-			S : R() + 1, // acceleration 
-			q : ~~(R() * v), // target node on heart path
-			//D : R()>.5?1:-1,
-			D : i%2*2-1, // direction around heart path
-			F : R() * .2 + .7, // friction
-			//f : "rgba(" + ~~r + "," + ~~g + "," + ~~b + ",.1)"
-			f : "hsla("+~~H+","+~~S+"%,"+~~B+"%,.1)" // colour
-      
-		}
-	}
+  createHeartPath();
 
-	e[i++] = f; // dots are a 2d array of trails x particles
-}
+  // создаём частицы для трейлов
+  for (let i = 0; i < NUM_PARTICLES; i++) {
+    const trail = [];
+    const x = Math.random() * width;
+    const y = Math.random() * height;
 
-function render(_) { // draw particle
-	a.fillStyle = _.f;
-	a.beginPath();
-	a.arc(_.x, _.y, _.R, 0, Y, 1);
-	a.closePath();
-	a.fill();
-}
+    const hue = i / NUM_PARTICLES * 80 + 280; // цветовая палитра
+    const sat = Math.random() * 40 + 60;
+    const light = Math.random() * 60 + 20;
 
-function loop(){
+    for (let k = 0; k < NUM_PARTICLES; k++) {
+      trail.push({
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        radius: 1 + (1 - k / NUM_PARTICLES),
+        speed: Math.random() + 1,
+        target: Math.floor(Math.random() * heartPath.length),
+        direction: i % 2 ? 1 : -1,
+        friction: Math.random() * 0.2 + 0.7,
+        color: `hsla(${~~hue},${~~sat}%,${~~light}%,0.1)`
+      });
+    }
+    trails.push(trail);
+  }
 
-	a.fillStyle = "rgba(0,0,0,.2)"; // clear screen
-	a.fillRect(0,0,O,Q);
+  // рендер одной частицы
+  function renderParticle(p) {
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, TWO_PI);
+    ctx.fill();
+  }
 
-	i = v;
-	while (i--) {
+  // основной цикл
+  function loop() {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(0, 0, width, height);
 
-		f = e[ i ]; // get worm
-		u = f[ 0 ]; // get 1st particle of worm
-		q = h[ u.q ]; // get current node on heart path
-		D = u.x - q[0]; // calc distance
-		E = u.y - q[1];
-		G = M.sqrt( (D * D) + (E * E) );
-		
-		if ( G < 10 ) { // has trail reached target node?
-			if (R() > .95 ) { // randomly send a trail elsewhere
-				u.q = ~~(R() * v);
-			} else {
-				if ( R() > .99) u.D *= -1; // randomly change direction
-				u.q += u.D;
-				u.q %= v;
-				if ( u.q < 0 ) u.q += v;
-			 }
-		}
+    for (let i = 0; i < trails.length; i++) {
+      const trail = trails[i];
+      const head = trail[0];
+      const targetNode = heartPath[head.target];
+      const dx = head.x - targetNode[0];
+      const dy = head.y - targetNode[1];
+      const dist = Math.sqrt(dx * dx + dy * dy);
 
-		u.X += -D / G * u.S; // calculate velocity
-		u.Y += -E / G * u.S;
+      if (dist < 10) {
+        if (Math.random() > 0.95) {
+          head.target = Math.floor(Math.random() * heartPath.length);
+        } else {
+          if (Math.random() > 0.99) head.direction *= -1;
+          head.target += head.direction;
+          head.target %= heartPath.length;
+          if (head.target < 0) head.target += heartPath.length;
+        }
+      }
 
-		u.x += u.X; // apply velocity
-		u.y += u.Y;
+      head.vx += -dx / dist * head.speed;
+      head.vy += -dy / dist * head.speed;
 
-		render(u); // draw the first particle
+      head.x += head.vx;
+      head.y += head.vy;
 
-		u.X *= u.F; // apply friction
-		u.Y *= u.F;
+      renderParticle(head);
 
-		k = 0;
-		while ( k < v-1 ) { // loop through remaining dots
-			
-			T = f[ k ]; // this particle
-			N = f[ ++k ]; // next particle
+      head.vx *= head.friction;
+      head.vy *= head.friction;
 
-			N.x -= (N.x - T.x) * .7; // use zenos paradox to create trail
-			N.y -= (N.y - T.y) * .7;
+      for (let k = 0; k < trail.length - 1; k++) {
+        const p = trail[k];
+        const next = trail[k + 1];
+        next.x -= (next.x - p.x) * 0.7;
+        next.y -= (next.y - p.y) * 0.7;
+        renderParticle(next);
+      }
+    }
 
-			render(N);
+    requestAnimationFrame(loop);
+  }
 
-		}
-
-	}
-}; // eo loop()
-
-(function doit(){
-	requestAnimationFrame(doit);
-	loop();
-}());
+  loop();
+})();
